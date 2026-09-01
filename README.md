@@ -41,6 +41,9 @@
   CleanMemory.exe -silent
   ```
 
+> **หมายเหตุสำหรับ Windows SmartScreen**:
+> หากเปิดใช้งานครั้งแรกแล้วพบหน้าต่างแจ้งเตือนสีฟ้าของ Windows SmartScreen (เนื่องจากเป็นโปรแกรม Open Source ที่ดาวน์โหลดใหม่จาก GitHub) ให้กดที่ **"ข้อมูลเพิ่มเติม (More info)"** แล้วเลือก **"ยืนยันการเรียกใช้ (Run anyway)"** เพื่อเริ่มใช้งานตามปกติ
+
 ---
 
 ## การคอมไพล์ (Build from Source)
