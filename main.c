@@ -1,4 +1,4 @@
-﻿#ifndef WIN32_LEAN_AND_MEAN
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #ifndef UNICODE
@@ -165,9 +165,7 @@ BOOLEAN EnablePrivileges ()
 		TOKEN_PRIVILEGES tp;
 		LPCWSTR privs[] = {
 			SE_INCREASE_QUOTA_NAME,
-			SE_PROF_SINGLE_PROCESS_NAME,
-			SE_MANAGE_VOLUME_NAME,
-			SE_DEBUG_NAME
+			SE_PROF_SINGLE_PROCESS_NAME
 		};
 
 		tp.PrivilegeCount = 1;
