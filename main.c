@@ -23,7 +23,7 @@
 #pragma comment(lib, "ntdll.lib")
 
 //
-// NT Definitions & Structures
+// NT Definitions
 //
 #define STATUS_SUCCESS ((NTSTATUS)0x00000000L)
 #define SystemFileCacheInformationEx ((SYSTEM_INFORMATION_CLASS)21)
@@ -62,31 +62,8 @@ typedef struct _MEMORY_COMBINE_INFORMATION_EX
 	ULONG Flags;
 } MEMORY_COMBINE_INFORMATION_EX, *PMEMORY_COMBINE_INFORMATION_EX;
 
-#define MOUNTMGR_DEVICE_NAME L"\\Device\\MountPointManager"
-#define IOCTL_MOUNTMGR_QUERY_POINTS 0x006D0008
-
-typedef struct _MOUNTMGR_MOUNT_POINT
-{
-	ULONG SymbolicLinkNameOffset;
-	USHORT SymbolicLinkNameLength;
-	USHORT UniqueIdOffset;
-	USHORT UniqueIdLength;
-	ULONG DeviceNameOffset;
-	USHORT DeviceNameLength;
-} MOUNTMGR_MOUNT_POINT, *PMOUNTMGR_MOUNT_POINT;
-
-typedef struct _MOUNTMGR_MOUNT_POINTS
-{
-	ULONG Size;
-	ULONG NumberOfMountPoints;
-	MOUNTMGR_MOUNT_POINT MountPoints[1];
-} MOUNTMGR_MOUNT_POINTS, *PMOUNTMGR_MOUNT_POINTS;
-
-#define MOUNTMGR_IS_VOLUME_NAME(s) \
-	((s)->Length >= 96 && (s)->Buffer[0] == L'\\' && (s)->Buffer[1] == L'?' && (s)->Buffer[2] == L'?' && (s)->Buffer[3] == L'\\' && (s)->Buffer[4] == L'V' && (s)->Buffer[5] == L'o' && (s)->Buffer[6] == L'l' && (s)->Buffer[7] == L'u' && (s)->Buffer[8] == L'm' && (s)->Buffer[9] == L'e')
-
 //
-// NT Native API Declarations (Direct Import)
+// NT Native API Declaration (Direct Import from ntdll.lib)
 //
 NTSYSAPI NTSTATUS NTAPI NtSetSystemInformation (
 	_In_ SYSTEM_INFORMATION_CLASS SystemInformationClass,
@@ -95,7 +72,7 @@ NTSYSAPI NTSTATUS NTAPI NtSetSystemInformation (
 );
 
 //
-// Format Byte Size
+// Format Byte Size Helper
 //
 VOID FormatBytes (ULONG64 bytes, LPWSTR buffer, DWORD buffer_len)
 {
@@ -121,7 +98,7 @@ VOID FormatBytes (ULONG64 bytes, LPWSTR buffer, DWORD buffer_len)
 }
 
 //
-// Console Support
+// Console Output Support
 //
 static BOOLEAN g_has_console = FALSE;
 
@@ -212,7 +189,7 @@ BOOLEAN EnablePrivileges ()
 }
 
 //
-// Windows Version Check
+// Windows Version Helper
 //
 BOOL IsWindows81OrGreater ()
 {
@@ -281,70 +258,42 @@ NTSTATUS Clean_StandbyPriority0 ()
 }
 
 //
-// 6. Modified File Cache (Volume Flush)
+// 6. Modified File Cache (Standard Win32 Volume Flush)
 //
-NTSTATUS Clean_ModifiedFileCache ()
+VOID Clean_ModifiedFileCache ()
 {
-	PMOUNTMGR_MOUNT_POINTS object_mountpoints = NULL;
-	PMOUNTMGR_MOUNT_POINT mountpoint;
-	OBJECT_ATTRIBUTES oa = {0};
-	IO_STATUS_BLOCK isb;
-	UNICODE_STRING us;
-	HANDLE hdevice = NULL, hvolume = NULL;
-	NTSTATUS status;
+	WCHAR drives[512];
+	DWORD len = GetLogicalDriveStringsW (ARRAYSIZE (drives) - 1, drives);
+	if (len == 0 || len > ARRAYSIZE (drives))
+		return;
 
-	RtlInitUnicodeString (&us, MOUNTMGR_DEVICE_NAME);
-	InitializeObjectAttributes (&oa, &us, OBJ_CASE_INSENSITIVE, NULL, NULL);
-
-	status = NtCreateFile (&hdevice, FILE_READ_ATTRIBUTES | SYNCHRONIZE, &oa, &isb, NULL, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
-	if (!NT_SUCCESS (status))
-		return status;
-
-	ULONG buffer_size = 4096;
-	object_mountpoints = (PMOUNTMGR_MOUNT_POINTS)HeapAlloc (GetProcessHeap (), HEAP_ZERO_MEMORY, buffer_size);
-	if (!object_mountpoints)
+	LPCWSTR drive = drives;
+	while (*drive)
 	{
-		NtClose (hdevice);
-		return STATUS_NO_MEMORY;
-	}
-
-	status = NtDeviceIoControlFile (hdevice, NULL, NULL, NULL, &isb, IOCTL_MOUNTMGR_QUERY_POINTS, NULL, 0, object_mountpoints, buffer_size);
-	if (status == ((NTSTATUS)0x80000005L) /* STATUS_BUFFER_OVERFLOW */)
-	{
-		buffer_size = object_mountpoints->Size;
-		HeapFree (GetProcessHeap (), 0, object_mountpoints);
-		object_mountpoints = (PMOUNTMGR_MOUNT_POINTS)HeapAlloc (GetProcessHeap (), HEAP_ZERO_MEMORY, buffer_size);
-		if (object_mountpoints)
-			status = NtDeviceIoControlFile (hdevice, NULL, NULL, NULL, &isb, IOCTL_MOUNTMGR_QUERY_POINTS, NULL, 0, object_mountpoints, buffer_size);
-	}
-
-	if (NT_SUCCESS (status) && object_mountpoints)
-	{
-		for (ULONG i = 0; i < object_mountpoints->NumberOfMountPoints; i++)
+		UINT type = GetDriveTypeW (drive);
+		if (type == DRIVE_FIXED || type == DRIVE_REMOVABLE)
 		{
-			mountpoint = &object_mountpoints->MountPoints[i];
-			us.Length = mountpoint->SymbolicLinkNameLength;
-			us.MaximumLength = mountpoint->SymbolicLinkNameLength + sizeof (WCHAR);
-			us.Buffer = (PWSTR)((PBYTE)object_mountpoints + mountpoint->SymbolicLinkNameOffset);
+			WCHAR volume_path[16];
+			_snwprintf_s (volume_path, ARRAYSIZE (volume_path), _TRUNCATE, L"\\\\.\\%c:", drive[0]);
 
-			if (MOUNTMGR_IS_VOLUME_NAME (&us))
+			HANDLE hvolume = CreateFileW (
+				volume_path,
+				GENERIC_READ | GENERIC_WRITE,
+				FILE_SHARE_READ | FILE_SHARE_WRITE,
+				NULL,
+				OPEN_EXISTING,
+				0,
+				NULL
+			);
+
+			if (hvolume != INVALID_HANDLE_VALUE)
 			{
-				InitializeObjectAttributes (&oa, &us, OBJ_CASE_INSENSITIVE, NULL, NULL);
-				status = NtCreateFile (&hvolume, FILE_WRITE_DATA | SYNCHRONIZE, &oa, &isb, NULL, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
-				if (NT_SUCCESS (status))
-				{
-					FlushFileBuffers (hvolume);
-					NtClose (hvolume);
-				}
+				FlushFileBuffers (hvolume);
+				CloseHandle (hvolume);
 			}
 		}
+		drive += wcslen (drive) + 1;
 	}
-
-	if (object_mountpoints)
-		HeapFree (GetProcessHeap (), 0, object_mountpoints);
-
-	NtClose (hdevice);
-	return STATUS_SUCCESS;
 }
 
 //

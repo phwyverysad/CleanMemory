@@ -11,8 +11,8 @@ cd /d "%~dp0"
 
 rc.exe /nologo /fo resource.res resource.rc
 
-set CFLAGS=/nologo /O2 /W3 /GS /guard:cf /GL /DUNICODE /D_UNICODE /DNDEBUG /c
-set LFLAGS=/nologo /SUBSYSTEM:WINDOWS /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /guard:cf /LTCG /OPT:REF /OPT:ICF /MANIFEST:NO /OUT:CleanMemory.exe
+set CFLAGS=/nologo /O2 /W3 /GS /GL /GF /Gy /Oi /guard:cf /DUNICODE /D_UNICODE /DNDEBUG /c
+set LFLAGS=/nologo /SUBSYSTEM:WINDOWS /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /guard:cf /RELEASE /OPT:REF /OPT:ICF /LTCG /CETCOMPAT /MANIFEST:NO /OUT:CleanMemory.exe
 
 cl.exe %CFLAGS% main.c /Fo:main.obj
 link.exe main.obj resource.res %LFLAGS%
