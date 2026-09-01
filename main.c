@@ -1,4 +1,4 @@
-#ifndef WIN32_LEAN_AND_MEAN
+﻿#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #ifndef UNICODE
@@ -23,7 +23,7 @@
 #pragma comment(lib, "ntdll.lib")
 
 //
-// NT Definitions
+// NT Native Definitions
 //
 #define STATUS_SUCCESS ((NTSTATUS)0x00000000L)
 #define SystemFileCacheInformationEx ((SYSTEM_INFORMATION_CLASS)21)
@@ -63,7 +63,7 @@ typedef struct _MEMORY_COMBINE_INFORMATION_EX
 } MEMORY_COMBINE_INFORMATION_EX, *PMEMORY_COMBINE_INFORMATION_EX;
 
 //
-// NT Native API Declaration (Direct Import from ntdll.lib)
+// Native NTDLL Import
 //
 NTSYSAPI NTSTATUS NTAPI NtSetSystemInformation (
 	_In_ SYSTEM_INFORMATION_CLASS SystemInformationClass,
@@ -72,7 +72,7 @@ NTSYSAPI NTSTATUS NTAPI NtSetSystemInformation (
 );
 
 //
-// Format Byte Size Helper
+// Helpers
 //
 VOID FormatBytes (ULONG64 bytes, LPWSTR buffer, DWORD buffer_len)
 {
@@ -98,7 +98,7 @@ VOID FormatBytes (ULONG64 bytes, LPWSTR buffer, DWORD buffer_len)
 }
 
 //
-// Console Output Support
+// Console Support
 //
 static BOOLEAN g_has_console = FALSE;
 
@@ -154,7 +154,7 @@ VOID PrintConsole (LPCWSTR format, ...)
 }
 
 //
-// Standard Win32 Privilege Elevation
+// Win32 Privilege Adjustment
 //
 BOOLEAN EnablePrivileges ()
 {
@@ -163,20 +163,17 @@ BOOLEAN EnablePrivileges ()
 	if (OpenProcessToken (GetCurrentProcess (), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &htoken))
 	{
 		TOKEN_PRIVILEGES tp;
-		LPCWSTR privs[] = {
-			SE_INCREASE_QUOTA_NAME,
-			SE_PROF_SINGLE_PROCESS_NAME
-		};
-
 		tp.PrivilegeCount = 1;
 		tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
 
-		for (int i = 0; i < ARRAYSIZE (privs); i++)
+		if (LookupPrivilegeValueW (NULL, SE_INCREASE_QUOTA_NAME, &tp.Privileges[0].Luid))
 		{
-			if (LookupPrivilegeValueW (NULL, privs[i], &tp.Privileges[0].Luid))
-			{
-				AdjustTokenPrivileges (htoken, FALSE, &tp, sizeof (tp), NULL, NULL);
-			}
+			AdjustTokenPrivileges (htoken, FALSE, &tp, sizeof (tp), NULL, NULL);
+		}
+
+		if (LookupPrivilegeValueW (NULL, SE_PROF_SINGLE_PROCESS_NAME, &tp.Privileges[0].Luid))
+		{
+			AdjustTokenPrivileges (htoken, FALSE, &tp, sizeof (tp), NULL, NULL);
 		}
 
 		CloseHandle (htoken);
@@ -187,7 +184,7 @@ BOOLEAN EnablePrivileges ()
 }
 
 //
-// Windows Version Helper
+// OS Version Checks
 //
 BOOL IsWindows81OrGreater ()
 {
@@ -256,7 +253,7 @@ NTSTATUS Clean_StandbyPriority0 ()
 }
 
 //
-// 6. Modified File Cache (Standard Win32 Volume Flush)
+// 6. Modified File Cache (Standard Win32 Flush)
 //
 VOID Clean_ModifiedFileCache ()
 {
@@ -320,7 +317,7 @@ NTSTATUS Clean_CombineMemoryLists ()
 }
 
 //
-// Execute All 8 Cleaning Operations Together
+// Clean All
 //
 VOID Clean_AllMemory ()
 {
@@ -335,7 +332,7 @@ VOID Clean_AllMemory ()
 }
 
 //
-// Bottom-Right Tray Balloon Notification
+// Tray Notification
 //
 #define WM_TRAYICON_MSG (WM_USER + 100)
 static volatile BOOL g_tray_done = FALSE;
@@ -407,10 +404,8 @@ VOID ShowTrayBalloonNotification (
 	nid.uVersion = NOTIFYICON_VERSION_4;
 	Shell_NotifyIconW (NIM_SETVERSION, &nid);
 
-	// Modify to show balloon
 	Shell_NotifyIconW (NIM_MODIFY, &nid);
 
-	// Keep alive for 3.5 seconds to display balloon smoothly
 	SetTimer (hwnd, 1, 3500, NULL);
 
 	MSG msg;
@@ -426,7 +421,7 @@ VOID ShowTrayBalloonNotification (
 }
 
 //
-// Main Entry Point
+// Application Entry Point
 //
 int APIENTRY wWinMain (
 	HINSTANCE hInstance,
@@ -435,7 +430,8 @@ int APIENTRY wWinMain (
 	int nShowCmd
 )
 {
-	InitCommonControls ();
+	INITCOMMONCONTROLSEX icex = { sizeof (icex), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES };
+	InitCommonControlsEx (&icex);
 	InitConsoleOutput ();
 
 	BOOLEAN is_quiet = FALSE;
@@ -448,7 +444,6 @@ int APIENTRY wWinMain (
 
 	EnablePrivileges ();
 
-	// 1. Snapshot Before Cleaning
 	MEMORYSTATUSEX mem_before = { sizeof (mem_before) };
 	GlobalMemoryStatusEx (&mem_before);
 
@@ -457,12 +452,10 @@ int APIENTRY wWinMain (
 
 	DWORD start_tick = GetTickCount ();
 
-	// 2. Perform Immediate Cleaning of ALL 8 Memory Regions
 	Clean_AllMemory ();
 
 	DWORD elapsed_ms = GetTickCount () - start_tick;
 
-	// 3. Snapshot After Cleaning
 	MEMORYSTATUSEX mem_after = { sizeof (mem_after) };
 	GlobalMemoryStatusEx (&mem_after);
 
@@ -479,7 +472,6 @@ int APIENTRY wWinMain (
 	FormatBytes (before_used, str_used_before, ARRAYSIZE (str_used_before));
 	FormatBytes (after_used, str_used_after, ARRAYSIZE (str_used_after));
 
-	// 4. Print Summary to Console
 	PrintConsole (
 		L"\r\n========================================================\r\n"
 		L"  Clean Memory - ล้างหน่วยความจำทั้งหมด\r\n"
@@ -496,7 +488,6 @@ int APIENTRY wWinMain (
 		elapsed_ms
 	);
 
-	// 5. Show Bottom-Right Notification (Clean Memory)
 	if (!is_quiet)
 	{
 		WCHAR notification_body[512];
