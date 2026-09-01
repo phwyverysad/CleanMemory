@@ -1,0 +1,12 @@
+﻿# Visual Studio / Compiler artifacts
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.tmp
+
+# VS Code / Visual Studio
+.vs/
+.vscode/
