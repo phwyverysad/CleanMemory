@@ -86,19 +86,12 @@ typedef struct _MOUNTMGR_MOUNT_POINTS
 	((s)->Length >= 96 && (s)->Buffer[0] == L'\\' && (s)->Buffer[1] == L'?' && (s)->Buffer[2] == L'?' && (s)->Buffer[3] == L'\\' && (s)->Buffer[4] == L'V' && (s)->Buffer[5] == L'o' && (s)->Buffer[6] == L'l' && (s)->Buffer[7] == L'u' && (s)->Buffer[8] == L'm' && (s)->Buffer[9] == L'e')
 
 //
-// NTDLL Function Prototypes
+// NT Native API Declarations (Direct Import)
 //
-typedef NTSTATUS (NTAPI *PFN_NtSetSystemInformation)(
+NTSYSAPI NTSTATUS NTAPI NtSetSystemInformation (
 	_In_ SYSTEM_INFORMATION_CLASS SystemInformationClass,
 	_In_reads_bytes_opt_(SystemInformationLength) PVOID SystemInformation,
 	_In_ ULONG SystemInformationLength
-);
-
-typedef NTSTATUS (NTAPI *PFN_RtlAdjustPrivilege)(
-	_In_ ULONG Privilege,
-	_In_ BOOLEAN Enable,
-	_In_ BOOLEAN CurrentThread,
-	_Out_ PBOOLEAN Enabled
 );
 
 //
@@ -184,25 +177,12 @@ VOID PrintConsole (LPCWSTR format, ...)
 }
 
 //
-// Enable System Privileges
+// Standard Win32 Privilege Elevation
 //
 BOOLEAN EnablePrivileges ()
 {
-	HMODULE hntdll = GetModuleHandleW (L"ntdll.dll");
-	if (hntdll)
-	{
-		PFN_RtlAdjustPrivilege pRtlAdjustPrivilege = (PFN_RtlAdjustPrivilege)GetProcAddress (hntdll, "RtlAdjustPrivilege");
-		if (pRtlAdjustPrivilege)
-		{
-			BOOLEAN enabled;
-			pRtlAdjustPrivilege (19, TRUE, FALSE, &enabled); // SeIncreaseQuotaPrivilege
-			pRtlAdjustPrivilege (20, TRUE, FALSE, &enabled); // SeProfileSingleProcessPrivilege
-			pRtlAdjustPrivilege (28, TRUE, FALSE, &enabled); // SeManageVolumePrivilege
-			pRtlAdjustPrivilege (20, TRUE, FALSE, &enabled); // SeDebugPrivilege
-		}
-	}
+	HANDLE htoken = NULL;
 
-	HANDLE htoken;
 	if (OpenProcessToken (GetCurrentProcess (), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &htoken))
 	{
 		TOKEN_PRIVILEGES tp;
@@ -225,9 +205,10 @@ BOOLEAN EnablePrivileges ()
 		}
 
 		CloseHandle (htoken);
+		return TRUE;
 	}
 
-	return TRUE;
+	return FALSE;
 }
 
 //
@@ -253,21 +234,21 @@ BOOL IsWindows10OrGreater ()
 //
 // 1. Working Sets
 //
-NTSTATUS Clean_WorkingSets (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_WorkingSets ()
 {
 	SYSTEM_MEMORY_LIST_COMMAND cmd = MemoryEmptyWorkingSets;
-	return pNtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
+	return NtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
 }
 
 //
 // 2. System File Cache
 //
-NTSTATUS Clean_SystemFileCache (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_SystemFileCache ()
 {
 	SYSTEM_FILECACHE_INFORMATION sfci = {0};
 	sfci.MinimumWorkingSet = (SIZE_T)-1;
 	sfci.MaximumWorkingSet = (SIZE_T)-1;
-	NTSTATUS status = pNtSetSystemInformation (SystemFileCacheInformationEx, &sfci, sizeof (sfci));
+	NTSTATUS status = NtSetSystemInformation (SystemFileCacheInformationEx, &sfci, sizeof (sfci));
 	SetSystemFileCacheSize ((SIZE_T)-1, (SIZE_T)-1, 0);
 	return status;
 }
@@ -275,28 +256,28 @@ NTSTATUS Clean_SystemFileCache (PFN_NtSetSystemInformation pNtSetSystemInformati
 //
 // 3. Modified Page List
 //
-NTSTATUS Clean_ModifiedPageList (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_ModifiedPageList ()
 {
 	SYSTEM_MEMORY_LIST_COMMAND cmd = MemoryFlushModifiedList;
-	return pNtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
+	return NtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
 }
 
 //
 // 4. Standby List
 //
-NTSTATUS Clean_StandbyList (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_StandbyList ()
 {
 	SYSTEM_MEMORY_LIST_COMMAND cmd = MemoryPurgeStandbyList;
-	return pNtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
+	return NtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
 }
 
 //
 // 5. Standby Priority 0
 //
-NTSTATUS Clean_StandbyPriority0 (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_StandbyPriority0 ()
 {
 	SYSTEM_MEMORY_LIST_COMMAND cmd = MemoryPurgeLowPriorityStandbyList;
-	return pNtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
+	return NtSetSystemInformation (SystemMemoryListInformation, &cmd, sizeof (cmd));
 }
 
 //
@@ -369,11 +350,11 @@ NTSTATUS Clean_ModifiedFileCache ()
 //
 // 7. Registry Cache (Win8.1+)
 //
-NTSTATUS Clean_RegistryCache (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_RegistryCache ()
 {
 	if (IsWindows81OrGreater ())
 	{
-		return pNtSetSystemInformation (SystemRegistryReconciliationInformation, NULL, 0);
+		return NtSetSystemInformation (SystemRegistryReconciliationInformation, NULL, 0);
 	}
 	return STATUS_SUCCESS;
 }
@@ -381,12 +362,12 @@ NTSTATUS Clean_RegistryCache (PFN_NtSetSystemInformation pNtSetSystemInformation
 //
 // 8. Combine Memory Lists (Win10+)
 //
-NTSTATUS Clean_CombineMemoryLists (PFN_NtSetSystemInformation pNtSetSystemInformation)
+NTSTATUS Clean_CombineMemoryLists ()
 {
 	if (IsWindows10OrGreater ())
 	{
 		MEMORY_COMBINE_INFORMATION_EX combine_info = {0};
-		return pNtSetSystemInformation (SystemCombinePhysicalMemoryInformation, &combine_info, sizeof (combine_info));
+		return NtSetSystemInformation (SystemCombinePhysicalMemoryInformation, &combine_info, sizeof (combine_info));
 	}
 	return STATUS_SUCCESS;
 }
@@ -394,16 +375,16 @@ NTSTATUS Clean_CombineMemoryLists (PFN_NtSetSystemInformation pNtSetSystemInform
 //
 // Execute All 8 Cleaning Operations Together
 //
-VOID Clean_AllMemory (PFN_NtSetSystemInformation pNtSetSystemInformation)
+VOID Clean_AllMemory ()
 {
-	Clean_WorkingSets (pNtSetSystemInformation);
-	Clean_SystemFileCache (pNtSetSystemInformation);
+	Clean_WorkingSets ();
+	Clean_SystemFileCache ();
 	Clean_ModifiedFileCache ();
-	Clean_ModifiedPageList (pNtSetSystemInformation);
-	Clean_StandbyList (pNtSetSystemInformation);
-	Clean_StandbyPriority0 (pNtSetSystemInformation);
-	Clean_RegistryCache (pNtSetSystemInformation);
-	Clean_CombineMemoryLists (pNtSetSystemInformation);
+	Clean_ModifiedPageList ();
+	Clean_StandbyList ();
+	Clean_StandbyPriority0 ();
+	Clean_RegistryCache ();
+	Clean_CombineMemoryLists ();
 }
 
 //
@@ -518,22 +499,6 @@ int APIENTRY wWinMain (
 		is_quiet = TRUE;
 	}
 
-	HMODULE hntdll = GetModuleHandleW (L"ntdll.dll");
-	if (!hntdll)
-	{
-		PrintConsole (L"[ERROR] Failed to load ntdll.dll!\r\n");
-		return 1;
-	}
-
-	PFN_NtSetSystemInformation pNtSetSystemInformation =
-		(PFN_NtSetSystemInformation)GetProcAddress (hntdll, "NtSetSystemInformation");
-
-	if (!pNtSetSystemInformation)
-	{
-		PrintConsole (L"[ERROR] NtSetSystemInformation not found!\r\n");
-		return 1;
-	}
-
 	EnablePrivileges ();
 
 	// 1. Snapshot Before Cleaning
@@ -546,7 +511,7 @@ int APIENTRY wWinMain (
 	DWORD start_tick = GetTickCount ();
 
 	// 2. Perform Immediate Cleaning of ALL 8 Memory Regions
-	Clean_AllMemory (pNtSetSystemInformation);
+	Clean_AllMemory ();
 
 	DWORD elapsed_ms = GetTickCount () - start_tick;
 
