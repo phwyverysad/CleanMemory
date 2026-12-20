@@ -1,11 +1,11 @@
-﻿#include <windows.h>
+#include <windows.h>
 
 100 ICON "ram-memory.ico"
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,0,0,0
-PRODUCTVERSION  1,0,0,0
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -17,13 +17,14 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName",      "phwyverysad"
-            VALUE "FileDescription",  "CleanMemory Standalone Utility"
-            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "FileDescription",  "CleanMemory Standalone Memory Cleaner"
+            VALUE "FileVersion",      "2.0.0.0"
             VALUE "InternalName",     "CleanMemory"
             VALUE "LegalCopyright",   "Copyright (c) 2026 phwyverysad"
             VALUE "OriginalFilename", "CleanMemory.exe"
             VALUE "ProductName",      "CleanMemory"
-            VALUE "ProductVersion",   "1.0.0.0"
+            VALUE "ProductVersion",   "2.0.0.0"
+            VALUE "Comments",         "Native NT memory cleaner with CLI diagnostics and tray notifications"
         END
     END
     BLOCK "VarFileInfo"

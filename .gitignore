@@ -10,3 +10,6 @@
 # VS Code / Visual Studio
 .vs/
 .vscode/
+
+# Build output (distributed via GitHub Releases)
+CleanMemory.exe
